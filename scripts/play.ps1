@@ -31,7 +31,7 @@ if ($RayTracing) { $settings.VICTORY_BVH_BUILDER = '1' }
 if ($Fsr4K) { $settings.VICTORY_FSR_4K = $Fsr4K.ToLowerInvariant() }
 foreach ($k in $More.Keys) { $settings[$k] = $More[$k] }
 
-$victory = Join-Path $PSScriptRoot "..\target\$Build\victory.exe"
+$victory = Join-Path $PSScriptRoot "..\target\x86_64-pc-windows-gnu\$Build\victory.exe"
 if (-not (Test-Path $victory)) { Write-Host "No $victory. Build it first (README.md)."; exit 1 }
 if (-not (Test-Path $Exe)) { Write-Host "No $Exe."; exit 1 }
 # (Other settings left over in this window go; where your files are stays.)
@@ -47,4 +47,14 @@ if ($discarded) {
 }
 $Exe = (Resolve-Path $Exe).Path
 Push-Location (Join-Path $PSScriptRoot '..')   # victory.toml is looked for here
-try { & $victory run $Exe --execute } finally { Pop-Location }
+try {
+    if ($IsLinux) {
+        if (-not $env:WINEPREFIX) { $env:WINEPREFIX = Join-Path $HOME '.wine-victory' }
+        if (-not $env:PROTONPATH) { $env:PROTONPATH = 'GE-Proton' }
+        umu-run $victory run $Exe --execute
+    } else {
+        & $victory run $Exe --execute
+    }
+} finally {
+    Pop-Location
+}
