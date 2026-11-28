@@ -10,7 +10,7 @@ This repository focuses on **building and running the layer natively on Linux vi
 
 ### Linux / Proton Port Status (Fedora Linux)
 
-Tested on **Fedora Linux** with an **Intel Core i5-10400F**, **16 GB RAM**, and an **AMD Radeon RX 580 2048SP (8 GB VRAM, Polaris)** using `umu-run` and `GE-Proton`:
+Tested on **Fedora Linux** with an **Intel Core i5-10400F**, **16 GB RAM**, and an **AMD Radeon RX 580 (8 GB VRAM, Polaris)** using `umu-run` and `GE-Proton`:
 
 | Stage | Status |
 |---|---|
@@ -46,7 +46,7 @@ From upstream `VIctory-Belobug-AMD` on a Windows 11 PC with an Intel i9-12900K, 
 
 ### Prerequisites
 
-- **OS:** Linux x86_64 (tested on Fedora 44)
+- **OS:** Linux x86_64 (tested on Fedora)
 - **CPU:** x86_64 with AVX2
 - **GPU:** Vulkan 1.3 capable GPU with D3D12 Feature Level 12_2, Shader Model 6.6, and mesh shader support via `vkd3d-proton` (RX 580 / Polaris will boot to audio/menus only)
 - **Toolchain & Runtime:**
@@ -59,26 +59,77 @@ From upstream `VIctory-Belobug-AMD` on a Windows 11 PC with an Intel i9-12900K, 
 ### 1. Clone and configure
 
 ```bash
-git clone [https://github.com/KernelKannibal/VIctory-Belobug-AMD-Linux-Proton-Patch.git](https://github.com/KernelKannibal/VIctory-Belobug-AMD-Linux-Proton-Patch.git)
+git clone https://github.com/KernelKannibal/VIctory-Belobug-AMD-Linux-Proton-Patch.git
 cd VIctory-Belobug-AMD-Linux-Proton-Patch
 cp victory.example.toml victory.toml   # set your paths outside this repository
+```
 
-### 2. Cross-compile victory.exe on Linux
+### 2. Cross-compile `victory.exe` on Linux
 
 ```bash
-
 rustup target add x86_64-pc-windows-gnu
 cargo build --locked --target x86_64-pc-windows-gnu --profile diag -p victory --features diagnostics
+```
 
-
-### 3. Launch via pswsh + umu-run/GE-Proton
+### 3. Launch via `pwsh` + `umu-run` / `GE-Proton`
 
 ```bash
 pwsh -NoProfile -Command "./scripts/play.ps1 -Exe '/path/to/game_scarlett_master.exe' -Safe -More @{VICTORY_OUTPUT='1920x1080'}"
+```
 
+- `-Safe` disables experimental fast paths; use it first when troubleshooting.
+- `-RayTracing` enables the title's ray-traced indirect lighting.
+- Set `PROTON_LOG=1` or `VKD3D_DEBUG=warn` in your environment to inspect `vkd3d-proton` and Wine logs under `~/steam-*.log`.
 
-## Extra launch arguements:
+### Ahead-of-time shader & pipeline warm-up (optional)
 
--Safe : Disables experimental fast paths; use it first when troubleshooting.
+Both commands can be run through `umu-run` before your first session:
 
+```bash
+umu-run target/x86_64-pc-windows-gnu/diag/victory.exe shaders <path-to-shader-archives>
+umu-run target/x86_64-pc-windows-gnu/diag/victory.exe warm --used
+```
 
+## Switches & Configuration
+
+### Renderer patches (off by default while tested)
+
+| Switch | What it does |
+|---|---|
+| `VICTORY_PORT_CONSTANTS=1` | The title's 174 MB constants heap is read by the card where the title writes it: no uploads, no fills |
+| `VICTORY_PORT_DESCRIPTORS=1` | The title's descriptor-table stores are patched (byte-checked) to report the slots they write, instead of a scan of ~600,000 slots a frame |
+| `VICTORY_PORT_CBV=1` | Translated shaders read constant buffers in place as raw bytes (~22,000 fills a frame to none; -4.7 ms) |
+| `VICTORY_PORT_GUARD=1` | The write guards' lock is shared by faults and refreshes, with a claim per 64 KiB block; the submission's planning runs beside it |
+| `VICTORY_PORT_JOURNAL=1` | The heaps' records are asked for at the title's submit, and the journal's notes are split into 64 parts with locks of their own |
+
+### Other switches
+
+| Switch | What it does |
+|---|---|
+| `--console series-s` | The Series S profile: 1080p output, about 5 ms faster, a softer picture |
+| `VICTORY_OUTPUT=1920x1080` | The title renders to that output size itself (Series X profile; about 16 ms less card time) |
+| `VICTORY_FRAME_INTERVAL_MS=16.667` | Lets the title go above 30 fps (menus and videos reach 60; the game's clock stays right) |
+| `VICTORY_AMBIENT_SETTLE` | How fast light settles after walking indoors (on by default, `250,3`; `0` turns it off) |
+| `VICTORY_TEXTURE_STORE=1` | Converted textures kept between runs (about 8 ms a frame for now: off) |
+| `VICTORY_KBM_GTA=1` | Optional GTA V PC-style keyboard and mouse mapping (`F2` or `` ` `` toggles mouse-look, LMB/RMB = RT/LT, `Shift` = A, `Space` = X, `R` = B, `F` = Y, `Tab` = LB, `Q` = RB, `Ctrl` = L3, `E` = D-pad Right, `V` = View). Tune with `VICTORY_MOUSE_SENS` and `VICTORY_MOUSE_INVERT_Y=1` |
+
+Commands, debugging switches, and upstream documentation: [docs/README-fxceless.md](docs/README-fxceless.md).
+
+## Credits
+
+This is a tree of other people's work with Linux/Proton support added on top:
+
+- **[KernelKannibal](https://github.com/KernelKannibal)**: Linux `umu-run` / `GE-Proton` integration, PowerShell Core (`pwsh`) launcher adaptation, and `x86_64-pc-windows-gnu` cross-compilation workflow.
+- **[VIctory](https://github.com/Marvisak/VIctory)** by Marvisak and its contributors: the loader, the runtime services, the Direct3D 12 back end and the shader recompiler.
+- **[fxceless/victory-fork](https://github.com/fxceless/victory-fork)**: the fork this lineage started from, and the people whose pull requests it carries.
+- **[DexNom/VIctory](https://github.com/DexNom/VIctory)**: ray tracing fixes, cube gradients, sparse textures, and FidelityFX bridge.
+- **[Belobug/VIctory-Belobug-AMD](https://github.com/Belobug/VIctory-Belobug-AMD)**: the upstream AMD fork, ambient light idea, pipeline workers, and work by romainhedouin.
+- **[avatarmanz/VIctory-7900XTX](https://github.com/avatarmanz/VIctory-7900XTX)**: renderer porting patches (`VICTORY_PORT_*`), async submission pipeline, and frame replay tooling.
+- **[FQY55kai/ZJOU-VICTORY](https://github.com/FQY55kai/ZJOU-VICTORY)**.
+- **[myokex/victory-amd](https://github.com/myokex/victory-amd)**: the guard over every view of a page (with Spexivus, joroyt and tightfall), and Joshua Odom's reads into title memory.
+- **Geckomacabre** and **cxy0072019-sketch**: the texture read-back.
+- **[XCL](https://github.com/ivall/xcl)** (GPL-2.0-only) was read for how the same title behaves under another layer; no code of it is here.
+
+## License
+
+GPL-3.0-or-later, as VIctory. See [LICENSE](LICENSE); the one file that is not covered is named in [docs/asset-policy.md](docs/asset-policy.md).
